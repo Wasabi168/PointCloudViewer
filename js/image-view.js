@@ -1087,6 +1087,22 @@ function createImageView(ids, options) {
             if (px < 0 || py < 0 || px >= ds.width || py >= ds.height) return NaN;
             return ds.data[py * ds.width + px];
         }
+        function measureLabelsForLine(line) {
+            const dx = line.x1 - line.x0, dy = line.y1 - line.y0;
+            const d = Math.hypot(dx, dy);
+            if (isScatter(st.dataset)) {
+                const unit = (typeof measureXyUnitLabel === 'function')
+                    ? measureXyUnitLabel(st.dataset)
+                    : t('measureUnitWorld');
+                return [formatValue(d) + ' ' + unit];
+            }
+            const labels = [formatValue(d) + ' ' + t('measureUnitPx')];
+            if (typeof formatMeasureWorldText === 'function') {
+                const worldText = formatMeasureWorldText(dx, dy, st.dataset);
+                if (worldText) labels.push(worldText);
+            }
+            return labels;
+        }
         function lineDecor(line, width, height, withLabel) {
             const a = dataToScreen(line.x0, line.y0);
             const b = dataToScreen(line.x1, line.y1);
@@ -1096,21 +1112,29 @@ function createImageView(ids, options) {
             ];
             let label = null;
             let text = '';
+            let labels = [];
             if (withLabel) {
-                const d = Math.hypot(line.x1 - line.x0, line.y1 - line.y0);
-                const unit = isScatter(st.dataset) ? t('measureUnitWorld') : t('measureUnitPx');
-                text = formatValue(d) + ' ' + unit;
+                labels = measureLabelsForLine(line);
+                text = labels.join(' / ');
                 const ctx = el.overlay.getContext('2d');
                 ctx.save();
                 ctx.font = '12px Consolas, monospace';
-                const tw = ctx.measureText(text).width + 10;
+                let boxW = 0;
+                for (const s of labels) boxW = Math.max(boxW, ctx.measureText(s).width);
                 ctx.restore();
-                label = { x: (a.x + b.x) * 0.5 - tw * 0.5, y: (a.y + b.y) * 0.5 - 22, w: tw, h: 18 };
+                boxW += 10;
+                const boxH = labels.length * 16 + 4;
+                label = {
+                    x: (a.x + b.x) * 0.5 - boxW * 0.5,
+                    y: (a.y + b.y) * 0.5 - boxH - 6,
+                    w: boxW,
+                    h: boxH,
+                };
                 anchors.push({ x: label.x + label.w, y: label.y + label.h / 2, clearance: 0 });
             }
             const anchor = markRightmostAnchor(anchors);
             const attached = markAttachDeleteButton(anchor.x, anchor.y, anchor.clearance, width, height);
-            return { a, b, text, label, button: attached.button, bridge: attached.bridge };
+            return { a, b, text, labels, label, button: attached.button, bridge: attached.bridge };
         }
         function pointerOnLine(line, mx, my, withLabel) {
             if (!line || tool.drag) return null;
@@ -1136,12 +1160,15 @@ function createImageView(ids, options) {
                 ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
             }
             if (decor.label) {
+                const labels = decor.labels && decor.labels.length ? decor.labels : [decor.text];
                 ctx.font = '12px Consolas, monospace';
                 ctx.fillStyle = 'rgba(0,0,0,0.72)';
                 ctx.fillRect(decor.label.x, decor.label.y, decor.label.w, decor.label.h);
                 ctx.fillStyle = color;
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(decor.text, decor.label.x + decor.label.w / 2, decor.label.y + decor.label.h / 2);
+                labels.forEach((s, index) => {
+                    ctx.fillText(s, decor.label.x + decor.label.w / 2, decor.label.y + 10 + index * 16);
+                });
                 ctx.textAlign = 'left';
             }
             if (hot) drawMarkDeleteButton(ctx, decor.button, hot === 'delete');
@@ -1427,10 +1454,22 @@ function createImageView(ids, options) {
             let title = t('measureTitle');
             let meta = '';
             if (tool.mode === 'measure' && tool.measure) {
-                const d = Math.hypot(tool.measure.x1 - tool.measure.x0, tool.measure.y1 - tool.measure.y0);
-                const unit = isScatter(st.dataset) ? t('measureUnitWorld') : t('measureUnitPx');
+                const dx = tool.measure.x1 - tool.measure.x0;
+                const dy = tool.measure.y1 - tool.measure.y0;
+                const d = Math.hypot(dx, dy);
                 title = t('cursorMeasure');
-                meta = t('measureDist') + ': ' + formatValue(d) + ' ' + unit;
+                if (isScatter(st.dataset)) {
+                    const unit = (typeof measureXyUnitLabel === 'function')
+                        ? measureXyUnitLabel(st.dataset)
+                        : t('measureUnitWorld');
+                    meta = t('measureDist') + ': ' + formatValue(d) + ' ' + unit;
+                } else {
+                    meta = t('measureDist') + ': ' + formatValue(d) + ' ' + t('measureUnitPx');
+                    if (typeof formatMeasureWorldText === 'function') {
+                        const worldText = formatMeasureWorldText(dx, dy, st.dataset);
+                        if (worldText) meta += ' · ' + t('measureWorld') + ': ' + worldText;
+                    }
+                }
                 const v0 = sampleAt(tool.measure.x0, tool.measure.y0);
                 const v1 = sampleAt(tool.measure.x1, tool.measure.y1);
                 if (Number.isFinite(v0) || Number.isFinite(v1)) {

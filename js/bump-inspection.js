@@ -2924,7 +2924,7 @@ const BumpInspection = (() => {
         let worldText = '';
         if (world) {
             const length = Math.hypot(dx * world.dx, dy * world.dy);
-            worldText = formatValue(length) + (world.unit ? ' ' + world.unit : '');
+            worldText = formatValue(length) + ' ' + (world.unit || t('measureNoUnit'));
         }
         return {
             dist,

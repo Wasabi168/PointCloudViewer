@@ -3932,6 +3932,44 @@ function computeMeasureDistance(line) {
     };
 }
 
+/**
+ * 影像量測實長間距：依 header xlength/ylength 換算；單位優先 xunit，其次 yunit。
+ * @returns {{dx:number,dy:number,unit:string}|null}
+ */
+function measureWorldSpacing(dataset) {
+    if (!dataset || isPcdScatterDataset(dataset)) return null;
+    const header = dataset.header || {};
+    const xl = Number(header.xlength ?? header['x-length']);
+    const yl = Number(header.ylength ?? header['y-length']);
+    if (!(xl > 0) || !(yl > 0)) return null;
+    const xu = String(header.xunit ?? header['x-unit'] ?? '').replace(/[\[\]]/g, '').trim();
+    const yu = String(header.yunit ?? header['y-unit'] ?? '').replace(/[\[\]]/g, '').trim();
+    return {
+        dx: xl / Math.max(1, dataset.width - 1),
+        dy: yl / Math.max(1, dataset.height - 1),
+        unit: xu || yu || '',
+    };
+}
+
+/** XY 長度單位標籤：優先 xunit，其次 yunit；皆無則「無單位」 */
+function measureXyUnitLabel(dataset) {
+    if (!dataset) return t('measureNoUnit');
+    const xu = headerUnit('xunit', dataset);
+    const yu = headerUnit('yunit', dataset);
+    return xu || yu || t('measureNoUnit');
+}
+
+/**
+ * 影像量測實長文字（數值 + 單位）；無法依 xlength/ylength 換算時回傳 ''。
+ * 無 xunit/yunit 時單位顯示為「無單位」。
+ */
+function formatMeasureWorldText(dxPx, dyPx, dataset) {
+    const world = measureWorldSpacing(dataset);
+    if (!world) return '';
+    const length = Math.hypot(dxPx * world.dx, dyPx * world.dy);
+    return formatValue(length) + ' ' + (world.unit || t('measureNoUnit'));
+}
+
 function computeAreaStats(rect) {
     const n = normalizeMeasureRect(rect);
     const space = measureState.space;
@@ -4002,9 +4040,15 @@ function updateMeasurePanel() {
     if (cursorMode === 'measure' && measureState.distLine) {
         const L = measureState.distLine;
         const d = computeMeasureDistance(L);
-        const unit = measureState.space === 'world' ? t('measureUnitWorld') : t('measureUnitPx');
-        meta = `${t('measureDist')}: ${formatValue(d.dist)} ${unit} · ` +
-            `${t('measureDelta')}X: ${formatValue(d.dx)} · ${t('measureDelta')}Y: ${formatValue(d.dy)}`;
+        if (measureState.space === 'world') {
+            meta = `${t('measureDist')}: ${formatValue(d.dist)} ${measureXyUnitLabel(currentDataset)} · ` +
+                `${t('measureDelta')}X: ${formatValue(d.dx)} · ${t('measureDelta')}Y: ${formatValue(d.dy)}`;
+        } else {
+            meta = `${t('measureDist')}: ${formatValue(d.dist)} ${t('measureUnitPx')} · ` +
+                `${t('measureDelta')}X: ${formatValue(d.dx)} · ${t('measureDelta')}Y: ${formatValue(d.dy)}`;
+            const worldText = formatMeasureWorldText(d.dx, d.dy, currentDataset);
+            if (worldText) meta += ` · ${t('measureWorld')}: ${worldText}`;
+        }
         if (Number.isFinite(d.v0) || Number.isFinite(d.v1)) {
             meta += ` · V₀: ${formatValue(d.v0)} · V₁: ${formatValue(d.v1)}`;
         }
@@ -4083,21 +4127,29 @@ function measureDistDecor(ctx) {
     const a = overlayPtToScreen(L.x0, L.y0, space);
     const b = overlayPtToScreen(L.x1, L.y1, space);
     const d = computeMeasureDistance(L);
-    const unit = space === 'world' ? t('measureUnitWorld') : t('measureUnitPx');
-    const text = `${formatValue(d.dist)} ${unit}`;
+    const labels = space === 'world'
+        ? [`${formatValue(d.dist)} ${measureXyUnitLabel(currentDataset)}`]
+        : [`${formatValue(d.dist)} ${t('measureUnitPx')}`];
+    if (space !== 'world') {
+        const worldText = formatMeasureWorldText(d.dx, d.dy, currentDataset);
+        if (worldText) labels.push(worldText);
+    }
     ctx.save();
     ctx.font = '12px Consolas, monospace';
-    const tw = ctx.measureText(text).width + 10;
+    let boxW = 0;
+    for (const label of labels) boxW = Math.max(boxW, ctx.measureText(label).width);
     ctx.restore();
+    boxW += 10;
+    const boxH = labels.length * 16 + 4;
     const midX = (a.x + b.x) * 0.5, midY = (a.y + b.y) * 0.5;
-    const labelBox = { x: midX - tw * 0.5, y: midY - 20, w: tw, h: 18 };
+    const labelBox = { x: midX - boxW * 0.5, y: midY - boxH - 6, w: boxW, h: boxH };
     const anchor = markRightmostAnchor([
         { x: a.x, y: a.y, clearance: 12 },
         { x: b.x, y: b.y, clearance: 12 },
         { x: labelBox.x + labelBox.w, y: labelBox.y + labelBox.h / 2, clearance: 0 },
     ]);
     const attached = markAttachDeleteButton(anchor.x, anchor.y, anchor.clearance, rect.width, rect.height);
-    return { a, b, text, labelBox, button: attached.button, bridge: attached.bridge };
+    return { a, b, labels, text: labels.join(' / '), labelBox, button: attached.button, bridge: attached.bridge };
 }
 
 function measureDistPointer(mx, my) {
@@ -4155,13 +4207,16 @@ function drawMeasureDistOverlay(ctx) {
     }
 
     const box = decor.labelBox;
+    const labels = decor.labels || [decor.text];
     ctx.font = '12px Consolas, monospace';
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(box.x, box.y, box.w, box.h);
     ctx.fillStyle = '#3ecf8e';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(decor.text, box.x + box.w / 2, box.y + box.h / 2);
+    labels.forEach((label, index) => {
+        ctx.fillText(label, box.x + box.w / 2, box.y + 10 + index * 16);
+    });
     ctx.textAlign = 'left';
 
     if (measureState.distHover && !measureState.distDrawing && !measureState.distEditMode) {
