@@ -862,6 +862,7 @@ function clearViewerData() {
     if (typeof updateModeIndicator === 'function') updateModeIndicator();
     resetViewerPointSizeSession();
     showToast(t('statusCleared'), 'info');
+    if (typeof offerCrossLoadAfterClear === 'function') offerCrossLoadAfterClear('viewer');
 }
 
 /* 深拷貝資料集以便在檢視器與編輯器之間傳送 */

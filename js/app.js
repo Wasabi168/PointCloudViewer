@@ -1,7 +1,7 @@
 /**
  * 應用程式初始化與頁面切換
  * 依賴：所有模組
- * 匯出（全域）：switchPage(), syncCrossLoadPrompt(), 啟動邏輯
+ * 匯出（全域）：switchPage(), syncCrossLoadPrompt(), offerCrossLoadAfterClear(), 啟動邏輯
  */
 /* =========================================================================
  *  7. 視窗切換 (點雲檢視器 / 點雲編輯器 / 批次編輯 / 批次轉檔)
@@ -164,6 +164,7 @@ function offerEditorToBumpLoad() {
  * 使用者手動切換時，在角落詢問是否載入。
  * 點雲檢視 ↔ 點雲編輯，以及切到空的 Bump 分析且點雲編輯有高度圖時。
  * 只在分頁或 Bump 分析按鈕觸發；「傳送到…」不會再問一次。
+ * 清除點雲檢視或點雲編輯的資料後，也用同一套條件再問一次。
  */
 function offerCrossPageLoad(from, to) {
     if (!crossLoadPromptEl) return;
@@ -190,6 +191,15 @@ function offerCrossPageLoad(from, to) {
         ? ((currentDataset && currentDataset.filename) || '')
         : (editorView.getFilename ? editorView.getFilename() : '');
     showCrossLoadPrompt(source, filename);
+}
+
+/**
+ * 清除點雲檢視或點雲編輯目前的資料後，若另一頁有資料而這一頁已空，
+ * 用和手動切頁相同的暫時詢問，問是否從另一頁載入。
+ */
+function offerCrossLoadAfterClear(clearedPage) {
+    if (clearedPage === 'viewer') offerCrossPageLoad('editor', 'viewer');
+    else if (clearedPage === 'editor') offerCrossPageLoad('viewer', 'editor');
 }
 
 function acceptCrossLoad() {

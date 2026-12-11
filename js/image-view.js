@@ -2241,6 +2241,9 @@ function createImageView(ids, options) {
         if (editing) updateEditButtons();
         syncPointSizeControls();
         showToast(t('statusCleared'), 'info');
+        if (options.crossLoadPage && typeof offerCrossLoadAfterClear === 'function') {
+            offerCrossLoadAfterClear(options.crossLoadPage);
+        }
     }
 
     /* ---- 編輯歷史（上一步 / 下一步） ---- */
@@ -10622,7 +10625,7 @@ const editorView = createImageView({
     sendToOverlayA: 'edSendToOverlayA', sendToOverlayB: 'edSendToOverlayB',
     undo: 'edUndo', redo: 'edRedo',
     btnCalc: 'edBtnCalc',
-}, { editing: true });
+}, { editing: true, crossLoadPage: 'editor' });
 setupColormapPicker(document.getElementById('edColormap'));
 
 
