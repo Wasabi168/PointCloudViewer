@@ -238,8 +238,16 @@ if (crossLoadPromptEl) {
     if (yesBtn) yesBtn.addEventListener('click', acceptCrossLoad);
     if (noBtn) noBtn.addEventListener('click', () => dismissCrossLoad(false));
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || crossLoadPromptEl.hidden) return;
-        dismissCrossLoad(false);
+        if (crossLoadPromptEl.hidden || !crossLoadActive) return;
+        if (e.key === 'Escape') {
+            dismissCrossLoad(false);
+            return;
+        }
+        if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+        e.preventDefault();
+        acceptCrossLoad();
     });
 }
 
