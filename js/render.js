@@ -554,15 +554,74 @@ function setupColorbarHandles() {
     syncColorbarHandles();
 }
 
+const INFO_PREVIEW_LEN = 30;
+
+function isInfoDescriptionKey(key) {
+    return /description/i.test(String(key));
+}
+
+function infoValuePreview(text) {
+    const oneLine = text.replace(/\s+/g, ' ').trim();
+    if (oneLine.length <= INFO_PREVIEW_LEN) return oneLine;
+    return oneLine.slice(0, INFO_PREVIEW_LEN) + '…';
+}
+
+/** 檔案資訊一列。過長的 description 附上可點的「展開」。回傳數值節點，供單位編輯等後續掛勾。 */
+function appendDescriptionInfoRow(list, key, value) {
+    const strVal = value == null ? '' : String(value);
+    const row = document.createElement('div');
+    row.className = 'info-row';
+    const keySpan = document.createElement('span');
+    keySpan.className = 'k';
+    keySpan.textContent = key;
+    const valSpan = document.createElement('span');
+    valSpan.className = 'v';
+
+    if (!(isInfoDescriptionKey(key) && strVal.length > INFO_PREVIEW_LEN)) {
+        valSpan.textContent = strVal.length > INFO_PREVIEW_LEN ? infoValuePreview(strVal) : strVal;
+        row.append(keySpan, valSpan);
+        list.appendChild(row);
+        return valSpan;
+    }
+
+    row.classList.add('info-row-expandable');
+    valSpan.classList.add('info-expand-val');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'info-expand-btn';
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '1.75');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    const iconPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    iconPath.setAttribute('d', 'M6 9l6 6 6-6');
+    icon.appendChild(iconPath);
+    btn.appendChild(icon);
+    const setOpen = (open) => {
+        row.classList.toggle('is-open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const label = t(open ? 'infoDescCollapseBtn' : 'infoDescExpandBtn');
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        valSpan.textContent = open ? strVal : infoValuePreview(strVal);
+    };
+    setOpen(false);
+    btn.addEventListener('click', () => setOpen(!row.classList.contains('is-open')));
+    row.append(keySpan, valSpan, btn);
+    list.appendChild(row);
+    return valSpan;
+}
+
 function renderInfo(header, width, height, extra) {
     const list = document.getElementById('infoList');
     list.innerHTML = '';
 
     const addRow = (k, v) => {
-        const row = document.createElement('div');
-        row.className = 'info-row';
-        row.innerHTML = `<span class="k">${k}</span><span class="v">${v}</span>`;
-        list.appendChild(row);
+        appendDescriptionInfoRow(list, k, v);
     };
 
     if (extra && extra.pointCount != null) {
@@ -573,7 +632,7 @@ function renderInfo(header, width, height, extra) {
     }
     for (const [k, v] of Object.entries(header)) {
         if (v === '' || v == null) continue;
-        addRow(k, String(v).length > 30 ? String(v).slice(0, 30) + '…' : v);
+        addRow(k, v);
     }
 }
 

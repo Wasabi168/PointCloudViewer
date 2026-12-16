@@ -481,6 +481,11 @@ function createImageView(ids, options) {
         list.innerHTML = '';
         const canEditUnits = editing && st.dataset && !isScatter(st.dataset);
         const addRow = (k, v) => {
+            const strVal = String(v);
+            if (isInfoDescriptionKey(k) && strVal.length > INFO_PREVIEW_LEN) {
+                appendDescriptionInfoRow(list, k, strVal);
+                return;
+            }
             const row = document.createElement('div');
             row.className = 'info-row';
             const keySpan = document.createElement('span');
@@ -488,7 +493,6 @@ function createImageView(ids, options) {
             keySpan.textContent = k;
             const valSpan = document.createElement('span');
             valSpan.className = 'v';
-            const strVal = String(v);
             const displayVal = strVal.length > 30 ? strVal.slice(0, 30) + '…' : v;
             if (canEditUnits && EDITABLE_UNIT_KEYS.has(k)) {
                 valSpan.classList.add('info-unit-editable');
